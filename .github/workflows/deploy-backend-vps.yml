@@ -15,9 +15,13 @@ jobs:
       - name: Deploy on VPS through SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
+          host: ${{ 69.169.108.194 }}
+          username: ${{ root }}
+          key: ${{ b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+QyNTUxOQAAACDAWXzd09401pG84Icgn1MUeq/I6Q1IQ/K2dpIT7DtvKQAAAJjlwukI5cLp
+CAAAAAtzc2gtZWQyNTUxOQAAACDAWXzd09401pG84Icgn1MUeq/I6Q1IQ/K2dpIT7DtvKQ
+AAAEAMAW7GUtanFn6oYWR3e2wwXz/Mdp3oYpwdaRaC5O0wpcBZfN3T3jTWkbzghyCfUxR6
+r8jpDUhD8rZ2khPsO28pAAAAD2ZpbmV4cHJvLWRlcGxveQECAwQFBg }}
           port: 22
           script: |
             set -e
