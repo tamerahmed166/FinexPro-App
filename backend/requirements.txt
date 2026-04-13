@@ -1,0 +1,26 @@
+# Core
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# Pydantic
+pydantic==2.5.0
+pydantic-settings==2.1.0
+email-validator==2.1.0
+
+# Database
+sqlalchemy==2.0.48
+
+# Auth
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+
+# Utils
+python-dotenv==1.0.0
+num2words==0.5.13
+reportlab==4.3.1
+arabic-reshaper==3.0.0
+python-bidi==0.4.2
+# pandas 2.2+ يتطلب Python 3.9+ — استخدم 2.0.x مع Python 3.8
+pandas==2.0.3
+openpyxl==3.1.5

@@ -1,0 +1,123 @@
+<template>
+  <div class="fixed inset-0 flex items-center justify-center p-6 bg-[#020617] overflow-y-auto custom-scrollbar" dir="rtl">
+    <!-- Animated Background Elements -->
+    <div class="absolute inset-0 opacity-20 pointer-events-none">
+      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-600/10 rounded-full blur-[120px]"></div>
+      <div class="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/10 rounded-full blur-[100px]"></div>
+    </div>
+
+    <!-- Register Container -->
+    <div class="w-full max-w-2xl relative z-10 animate-in fade-in zoom-in-95 duration-1000 py-12">
+      <BaseCard class="!p-12 !rounded-[4rem] shadow-[0_50px_100px_rgba(0,0,0,0.5)] border-white/5 relative overflow-hidden group">
+        
+        <!-- Header Section -->
+        <div class="mb-12 text-center space-y-6">
+           <div class="w-20 h-20 bg-gradient-to-br from-emerald-600 to-teal-500 rounded-[2rem] flex items-center justify-center mx-auto shadow-2xl shadow-emerald-500/30">
+              <span class="text-white text-4xl font-black italic tracking-tighter">FP</span>
+           </div>
+           <div>
+              <h2 class="text-3xl font-black text-white tracking-tight">إنشاء حساب مؤسسة جديد</h2>
+              <p class="text-slate-500 font-bold text-xs uppercase tracking-[0.2em] mt-3">انضم إلى الجيل القادم من الإدارة المالية</p>
+           </div>
+        </div>
+
+        <div class="space-y-8">
+           <!-- Company Info Row -->
+           <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+             <BaseInput v-model="form.company_name" label="اسم الشركة / المؤسسة" placeholder="مثال: شركة النور للتجارة" />
+             <BaseInput v-model="form.tax_id" label="رقم التسجيل الضريبي" placeholder="123-456-789" />
+           </div>
+
+           <!-- Email & Admin User Row -->
+           <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+             <BaseInput v-model="form.email" type="email" label="البريد الإلكتروني الرسمي" placeholder="info@company.com" />
+             <BaseInput v-model="form.username" label="اسم المستخدم (مدير النظام)" placeholder="admin_user" />
+           </div>
+
+           <!-- Password Row -->
+           <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+             <BaseInput v-model="form.password" type="password" label="كلمة المرور" placeholder="••••••••" />
+             <BaseInput v-model="form.password_confirm" type="password" label="تأكيد كلمة المرور" placeholder="••••••••" />
+           </div>
+           
+           <div class="pt-8">
+              <BaseButton 
+                :disabled="loading" 
+                @click="handleRegister" 
+                class="w-full !py-6 !rounded-[2.5rem] !text-base shadow-2xl shadow-emerald-600/20 uppercase tracking-widest font-black"
+              >
+                <template #icon>
+                   <svg v-if="loading" class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
+                   <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
+                </template>
+                إنشاء المؤسسة وتفعيل الحساب
+              </BaseButton>
+           </div>
+        </div>
+
+        <!-- Back to Login -->
+        <div class="mt-12 text-center">
+           <button @click="router.push('/login')" class="text-[11px] font-black text-slate-500 hover:text-white transition-all uppercase tracking-widest">لديك حساب بالفعل؟ تسجيل الدخول</button>
+        </div>
+
+        <!-- Decorative Bar -->
+        <div class="absolute bottom-0 left-0 h-1 bg-gradient-to-r from-emerald-600 to-blue-500 w-full opacity-30"></div>
+      </BaseCard>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+
+import api from '@/core/api/client'
+
+const router = useRouter()
+const loading = ref(false)
+
+const form = ref({
+  company_name: '',
+  tax_id: '',
+  email: '',
+  username: '',
+  password: '',
+  password_confirm: ''
+})
+
+const handleRegister = async () => {
+  // Basic Validation
+  if (!form.value.company_name || !form.value.username || !form.value.password || !form.value.tax_id) {
+     alert('يرجى إكمال الحقول الأساسية المطلوبة')
+     return
+  }
+  
+  if (form.value.password !== form.value.password_confirm) {
+     alert('كلمات المرور غير متوافقة')
+     return
+  }
+
+  loading.value = true
+  try {
+    const response = await api.post('/auth/register', form.value)
+    if (response.status === 201 || response.status === 200) {
+      alert('تم إنشاء المؤسسة بنجاح! يمكنك الآن تسجيل الدخول باستخدام حساب مدير النظام.')
+      router.push('/login')
+    }
+  } catch (err) {
+    const errorMsg = err.response?.data?.detail || 'فشل إنشاء الحساب، قد يكون اسم المستخدم أو رقم التسجيل مستخدم مسبقاً'
+    alert(errorMsg)
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<style scoped>
+.custom-scrollbar::-webkit-scrollbar { width: 4px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+</style>

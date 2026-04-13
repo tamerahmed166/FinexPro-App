@@ -1,0 +1,45 @@
+name: Deploy Frontend DirectAdmin
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to deploy"
+        required: true
+        default: "main"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.branch }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: finexpro-frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: finexpro-frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: finexpro-frontend
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL_STAGING }}
+
+      - name: Upload dist to DirectAdmin FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.DA_FTP_HOST }}
+          username: ${{ secrets.DA_FTP_USER }}
+          password: ${{ secrets.DA_FTP_PASSWORD }}
+          protocol: ftp
+          local-dir: finexpro-frontend/dist/
+          server-dir: ${{ secrets.DA_FTP_TARGET_DIR }}
