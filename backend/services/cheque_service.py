@@ -3,7 +3,6 @@ from typing import Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from models.audit import AuditLog
 from models.cheque import Cheque, ChequeBook
 from repositories.cheque_repo import ChequeRepository
 
@@ -36,9 +35,6 @@ class ChequeService:
         issue_date_str: str,
         amount_text_ar: Optional[str],
         cheque_book_id: Optional[int],
-        user_id: int,
-        username: str,
-        user_role: str,
     ) -> Cheque:
         cheque_number, _ = self.next_cheque_number(db, cheque_book_id)
 
@@ -54,18 +50,6 @@ class ChequeService:
             status="Issued",
         )
         db.add(cheque)
-        db.flush()
-        db.refresh(cheque)
-
-        audit = AuditLog(
-            action="إصدار شيك",
-            details=f"تم إصدار شيك رقم {cheque_number} بقيمة {amount}",
-            user_id=user_id,
-            user_name=username,
-            user_role=user_role,
-            ip="127.0.0.1",
-        )
-        db.add(audit)
         db.commit()
         db.refresh(cheque)
         return cheque

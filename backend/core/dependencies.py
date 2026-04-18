@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from core.security import decode_access_token
 from registry_db import get_registry_db
 from database.tenant_manager import TenantManager
+from models.company import Company
 from models.user import User
 
 security = HTTPBearer()
@@ -53,8 +54,26 @@ def get_current_user(
     
     if user.status != "active":
          raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="الحساب غير نشط")
+
+    if not getattr(user, "is_platform_admin", None) or int(user.is_platform_admin or 0) != 1:
+        if user.company_id:
+            comp = db.query(Company).filter(Company.id == user.company_id).first()
+            if comp and int(getattr(comp, "is_active", 1) or 0) != 1:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="تم تعطيل الشركة — يرجى الاتصال بإدارة المنصة",
+                )
          
     return user
+
+
+def require_platform_admin(current_user: User = Depends(get_current_user)) -> User:
+    if int(getattr(current_user, "is_platform_admin", 0) or 0) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="هذه العملية لمدير المنصة فقط",
+        )
+    return current_user
 
 def get_db(
     current_user: User = Depends(get_current_user)
@@ -63,6 +82,11 @@ def get_db(
     Dependency الرئيسية للعمليات التشغيلية.
     تحدد آلياً أي قاعدة بيانات شركة يتم الاتصال بها.
     """
+    if int(getattr(current_user, "is_platform_admin", 0) or 0) == 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="حساب مدير المنصة لا يصل لبيانات التشغيل من هذه الواجهة",
+        )
     company_id = current_user.company_id
     if not company_id:
         raise HTTPException(status_code=400, detail="المستخدم غير مرتبط بشركة")

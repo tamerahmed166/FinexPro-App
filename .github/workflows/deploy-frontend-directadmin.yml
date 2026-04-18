@@ -34,12 +34,37 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL_STAGING }}
 
+      - name: Verify FTP config (host + credentials + target dir)
+        env:
+          DA_FTP_HOST: ${{ secrets.DA_FTP_HOST }}
+          DA_FTP_HOST_VAR: ${{ vars.DA_FTP_HOST }}
+          DA_FTP_USER: ${{ secrets.DA_FTP_USER }}
+          DA_FTP_USER_VAR: ${{ vars.DA_FTP_USER }}
+          DA_FTP_PASSWORD: ${{ secrets.DA_FTP_PASSWORD }}
+          DA_FTP_TARGET_DIR: ${{ secrets.DA_FTP_TARGET_DIR }}
+          DA_FTP_TARGET_DIR_VAR: ${{ vars.DA_FTP_TARGET_DIR }}
+        run: |
+          HOST="${DA_FTP_HOST:-$DA_FTP_HOST_VAR}"
+          USERNAME="${DA_FTP_USER:-$DA_FTP_USER_VAR}"
+          TARGET="${DA_FTP_TARGET_DIR:-$DA_FTP_TARGET_DIR_VAR}"
+          missing=""
+          [ -z "$HOST" ] && missing="$missing DA_FTP_HOST (secret or variable)"
+          [ -z "$USERNAME" ] && missing="$missing DA_FTP_USER (secret or variable)"
+          [ -z "$DA_FTP_PASSWORD" ] && missing="$missing DA_FTP_PASSWORD (secret)"
+          [ -z "$TARGET" ] && missing="$missing DA_FTP_TARGET_DIR (secret or variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing FTP config:$missing"
+            echo "Add repository secrets (Settings → Secrets → Actions) or variables (Settings → Variables → Actions)."
+            exit 1
+          fi
+
       - name: Upload dist to DirectAdmin FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          server: ${{ secrets.DA_FTP_HOST }}
-          username: ${{ secrets.DA_FTP_USER }}
+          # Host/user/dir can be Secrets or Variables; password must stay in Secrets.
+          server: ${{ secrets.DA_FTP_HOST || vars.DA_FTP_HOST }}
+          username: ${{ secrets.DA_FTP_USER || vars.DA_FTP_USER }}
           password: ${{ secrets.DA_FTP_PASSWORD }}
           protocol: ftp
           local-dir: finexpro-frontend/dist/
-          server-dir: ${{ secrets.DA_FTP_TARGET_DIR }}
+          server-dir: ${{ secrets.DA_FTP_TARGET_DIR || vars.DA_FTP_TARGET_DIR }}

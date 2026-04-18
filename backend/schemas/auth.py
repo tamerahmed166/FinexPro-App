@@ -8,6 +8,11 @@ class TokenResponse(BaseModel):
     token_type: str
 
 
+class RefreshRequest(BaseModel):
+    """اختياري في الجسم للاختبارات؛ المتصفح يعتمد كوكي HttpOnly."""
+    refresh_token: Optional[str] = None
+
+
 class RegisterRequest(BaseModel):
     company_name: str
     username: str

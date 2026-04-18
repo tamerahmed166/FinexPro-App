@@ -1,15 +1,18 @@
 from datetime import date, datetime, time
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.deps import get_current_user, get_db, require_roles
+from services.audit import log_action
 from models.cheque import Cheque
 from models.invoice import Invoice, Payment
 from models.supplier import Supplier
 from models.user import User
+from schemas.supplier import SupplierCreateBody, SupplierUpdateBody
 
 router = APIRouter()
 
@@ -29,6 +32,18 @@ def _payment_method_ar(method: Optional[str]) -> str:
     if m == "bank_transfer":
         return "تحويل بنكي"
     return "كاش"
+
+
+def _supplier_snapshot(s: Supplier) -> Dict[str, Any]:
+    return {
+        "name": s.name,
+        "tax_number": s.tax_number,
+        "email": s.email,
+        "phone": s.phone,
+        "account_number": s.account_number,
+        "opening_balance": float(s.opening_balance or 0),
+        "balance": float(s.balance or 0),
+    }
 
 
 def _normalize_payment_method(method: Optional[str]) -> str:
@@ -63,6 +78,7 @@ async def get_suppliers(db: Session = Depends(get_db), current_user: User = Depe
                 "tax_number": s.tax_number,
                 "email": s.email,
                 "phone": s.phone,
+                "opening_balance": float(s.opening_balance or 0),
                 "balance": float(s.balance or 0),
                 "total_invoices": float(t_inv),
                 "total_paid": total_paid,
@@ -71,42 +87,64 @@ async def get_suppliers(db: Session = Depends(get_db), current_user: User = Depe
     return out
 
 
+def _tax_taken(db: Session, company_id: int, tax_number: str, exclude_id: Optional[int] = None) -> bool:
+    """الرقم الضريبي فريد داخل شركة (قاعدة العميل)."""
+    tn = (tax_number or "").strip()
+    if not tn:
+        return False
+    q = db.query(Supplier).filter(
+        Supplier.company_id == company_id,
+        Supplier.tax_number == tn,
+    )
+    if exclude_id is not None:
+        q = q.filter(Supplier.id != exclude_id)
+    return q.first() is not None
+
+
 @router.post("")
 async def create_supplier(
-    name: str,
-    tax_number: str,
-    email: Optional[str] = None,
-    phone: Optional[str] = None,
-    bank_account: Optional[str] = None,
-    opening_balance: float = 0,
+    request: Request,
+    body: SupplierCreateBody,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin", "manager")),
 ):
+    tax_number = (body.tax_number or "").strip()
+    if _tax_taken(db, current_user.company_id, tax_number, None):
+        raise HTTPException(status_code=400, detail="الرقم الضريبي مسجل مسبقاً لمورد آخر")
     supplier = Supplier(
         company_id=current_user.company_id,
-        name=name,
+        name=body.name.strip(),
         tax_number=tax_number,
-        email=email,
-        phone=phone,
-        account_number=bank_account,
-        opening_balance=opening_balance,
-        balance=opening_balance,
+        email=body.email,
+        phone=body.phone,
+        account_number=body.bank_account,
+        opening_balance=body.opening_balance,
+        balance=body.opening_balance,
     )
     db.add(supplier)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="الرقم الضريبي مسجل مسبقاً لمورد آخر")
     db.refresh(supplier)
+    log_action(
+        db,
+        user=current_user,
+        action="create",
+        entity="supplier",
+        entity_id=supplier.id,
+        new_data=_supplier_snapshot(supplier),
+        request=request,
+    )
     return {"id": supplier.id, "name": supplier.name, "balance": supplier.balance}
 
 
 @router.put("/{supplier_id}")
 async def update_supplier(
+    request: Request,
     supplier_id: int,
-    name: str,
-    tax_number: str,
-    email: Optional[str] = None,
-    phone: Optional[str] = None,
-    bank_account: Optional[str] = None,
-    opening_balance: Optional[float] = None,
+    body: SupplierUpdateBody,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("admin", "manager")),
 ):
@@ -117,16 +155,74 @@ async def update_supplier(
     )
     if not supplier:
         raise HTTPException(status_code=404, detail="المورد غير موجود")
-    supplier.name = name
+    tax_number = (body.tax_number or "").strip()
+    if _tax_taken(db, current_user.company_id, tax_number, supplier_id):
+        raise HTTPException(status_code=400, detail="الرقم الضريبي مسجل مسبقاً لمورد آخر")
+    old_data = _supplier_snapshot(supplier)
+    supplier.name = body.name.strip()
     supplier.tax_number = tax_number
-    supplier.email = email
-    supplier.phone = phone
-    supplier.account_number = bank_account
-    if opening_balance is not None:
-        supplier.opening_balance = opening_balance
-        supplier.balance = opening_balance
-    db.commit()
+    supplier.email = body.email
+    supplier.phone = body.phone
+    supplier.account_number = body.bank_account
+    if body.opening_balance is not None:
+        supplier.opening_balance = body.opening_balance
+        supplier.balance = body.opening_balance
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="الرقم الضريبي مسجل مسبقاً لمورد آخر")
+    db.refresh(supplier)
+    log_action(
+        db,
+        user=current_user,
+        action="update",
+        entity="supplier",
+        entity_id=supplier_id,
+        old_data=old_data,
+        new_data=_supplier_snapshot(supplier),
+        request=request,
+    )
     return {"message": "تم تحديث المورد"}
+
+
+@router.delete("/{supplier_id}")
+async def delete_supplier(
+    request: Request,
+    supplier_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("admin", "manager")),
+):
+    supplier = (
+        db.query(Supplier)
+        .filter(Supplier.id == supplier_id, Supplier.company_id == current_user.company_id)
+        .first()
+    )
+    if not supplier:
+        raise HTTPException(status_code=404, detail="المورد غير موجود")
+
+    inv_count = db.query(Invoice).filter(Invoice.supplier_id == supplier_id).count()
+    pay_count = db.query(Payment).filter(Payment.supplier_id == supplier_id).count()
+    chq_count = db.query(Cheque).filter(Cheque.supplier_id == supplier_id).count()
+    if inv_count + pay_count + chq_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail="لا يمكن حذف مورد مرتبط بفواتير أو مدفوعات أو شيكات",
+        )
+
+    old_data = _supplier_snapshot(supplier)
+    db.delete(supplier)
+    db.commit()
+    log_action(
+        db,
+        user=current_user,
+        action="delete",
+        entity="supplier",
+        entity_id=supplier_id,
+        old_data=old_data,
+        request=request,
+    )
+    return {"message": "تم حذف المورد"}
 
 
 def _status_label_ar(kind: str, status: Optional[str]) -> str:

@@ -47,8 +47,11 @@ class TestApiSecurityIntegration(unittest.TestCase):
         except Exception:
             raise unittest.SkipTest("API server is not running on 127.0.0.1:8000")
 
-    def _login(self, username: str, password: str):
-        status, data = _request("POST", "/auth/login", params={"username": username, "password": password})
+    def _login(self, username: str, password: str, company_code=None):
+        params = {"username": username, "password": password}
+        if company_code:
+            params["company_code"] = company_code
+        status, data = _request("POST", "/auth/login", params=params)
         self.assertEqual(status, 200, msg=f"login failed for {username}: {data}")
         self.assertIn("access_token", data)
         return data["access_token"]
@@ -64,7 +67,25 @@ class TestApiSecurityIntegration(unittest.TestCase):
         }
         status, data = _request("POST", "/auth/register", body=payload)
         self.assertIn(status, (200, 201), msg=f"register failed: {data}")
-        return payload["username"], payload["password"]
+        return payload["username"], payload["password"], data.get("company_code")
+
+    def test_logout_requires_authentication(self):
+        unauth_status, _ = _request("POST", "/auth/logout")
+        self.assertIn(unauth_status, (401, 403))
+
+        token = self._login("admin", "admin123")
+        auth_status, auth_data = _request("POST", "/auth/logout", token=token)
+        self.assertEqual(auth_status, 200, msg=f"logout with token failed: {auth_data}")
+        self.assertIn("message", auth_data)
+
+    def test_platform_bootstrap_status_requires_authentication(self):
+        unauth_status, _ = _request("GET", "/platform/bootstrap-status")
+        self.assertIn(unauth_status, (401, 403))
+
+        token = self._login("admin", "admin123")
+        auth_status, auth_data = _request("GET", "/platform/bootstrap-status", token=token)
+        self.assertEqual(auth_status, 200, msg=f"bootstrap-status with token failed: {auth_data}")
+        self.assertIn("needs_bootstrap", auth_data)
 
     def test_cross_tenant_ownership_and_rbac(self):
         # Existing seeded admin (tenant A)
@@ -72,8 +93,8 @@ class TestApiSecurityIntegration(unittest.TestCase):
 
         # Create tenant B admin via registration
         suffix = str(int(time.time()))
-        tenant_b_user, tenant_b_pass = self._register_company_admin(suffix)
-        tenant_b_token = self._login(tenant_b_user, tenant_b_pass)
+        tenant_b_user, tenant_b_pass, tenant_b_code = self._register_company_admin(suffix)
+        tenant_b_token = self._login(tenant_b_user, tenant_b_pass, tenant_b_code)
 
         # Tenant A creates a bank and supplier
         bank_status, bank_data = _request(
@@ -89,7 +110,11 @@ class TestApiSecurityIntegration(unittest.TestCase):
             "POST",
             "/suppliers",
             token=tenant_a_token,
-            params={"name": f"SupplierA-{suffix}", "tax_number": f"TAX-{suffix[-8:]}", "opening_balance": 0},
+            body={
+                "name": f"SupplierA-{suffix}",
+                "tax_number": f"TAX-{suffix[-8:]}",
+                "opening_balance": 0,
+            },
         )
         self.assertEqual(supplier_status, 200, msg=f"supplier create failed: {supplier_data}")
         supplier_id = supplier_data["id"]
@@ -182,7 +207,7 @@ class TestApiSecurityIntegration(unittest.TestCase):
         )
         self.assertEqual(viewer_create_status, 200, msg=f"viewer create failed: {viewer_data}")
 
-        viewer_token = self._login(viewer_name, "Pass1234!")
+        viewer_token = self._login(viewer_name, "Pass1234!", tenant_b_code)
         reports_status, _ = _request("GET", "/reports/cheques", token=viewer_token)
         self.assertEqual(reports_status, 403)
 
@@ -199,6 +224,55 @@ class TestApiSecurityIntegration(unittest.TestCase):
             },
         )
         self.assertEqual(denied_manage_status, 403)
+
+    def test_duplicate_username_requires_company_code(self):
+        """نفس اسم المستخدم في شركتين — بدون رمز المؤسسة يُرفض الدخول إن وُجد أكثر من حساب."""
+        suffix = f"{int(time.time())}d"
+        u = f"sameuser_{suffix}"
+        p = "Pass1234!"
+        payload_a = {
+            "company_name": f"CoA {suffix}",
+            "tax_id": f"TINA-{suffix}",
+            "username": u,
+            "password": p,
+            "email": f"a_{suffix}@ex.com",
+            "full_name": "Admin A",
+        }
+        payload_b = {
+            "company_name": f"CoB {suffix}",
+            "tax_id": f"TINB-{suffix}",
+            "username": u,
+            "password": p,
+            "email": f"b_{suffix}@ex.com",
+            "full_name": "Admin B",
+        }
+        st_a, data_a = _request("POST", "/auth/register", body=payload_a)
+        st_b, data_b = _request("POST", "/auth/register", body=payload_b)
+        self.assertIn(st_a, (200, 201), msg=data_a)
+        self.assertIn(st_b, (200, 201), msg=data_b)
+        code_a = data_a.get("company_code")
+        code_b = data_b.get("company_code")
+        self.assertTrue(code_a and code_b, msg="company_code must be returned on register")
+        self.assertNotEqual(code_a, code_b)
+
+        st_no, _ = _request("POST", "/auth/login", params={"username": u, "password": p})
+        self.assertEqual(st_no, 401)
+
+        st_la, login_a = _request(
+            "POST",
+            "/auth/login",
+            params={"username": u, "password": p, "company_code": code_a},
+        )
+        st_lb, login_b = _request(
+            "POST",
+            "/auth/login",
+            params={"username": u, "password": p, "company_code": code_b},
+        )
+        self.assertEqual(st_la, 200, msg=login_a)
+        self.assertEqual(st_lb, 200, msg=login_b)
+        self.assertEqual(login_a["user"]["company_id"], data_a["company_id"])
+        self.assertEqual(login_b["user"]["company_id"], data_b["company_id"])
+        self.assertNotEqual(login_a["user"]["company_id"], login_b["user"]["company_id"])
 
 
 if __name__ == "__main__":

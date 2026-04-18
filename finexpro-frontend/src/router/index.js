@@ -80,13 +80,21 @@ router.beforeEach((to, from, next) => {
   const requiresAuth = to.meta.requiresAuth !== false
   const allowedRoles = to.meta.allowedRoles
   const currentRole = (authStore.user?.role || '').toLowerCase()
+  const isPlatformAdmin = Number(authStore.user?.is_platform_admin) === 1
 
   if (requiresAuth && !authStore.isAuthenticated) {
     next('/login')
+  } else if (
+    isPlatformAdmin &&
+    to.path !== '/login' &&
+    to.path !== '/settings' &&
+    requiresAuth
+  ) {
+    next({ path: '/settings', query: { tab: 'platform' } })
   } else if (requiresAuth && Array.isArray(allowedRoles) && !allowedRoles.includes(currentRole)) {
     next({ path: '/forbidden', query: { from: to.path } })
   } else if (to.path === '/login' && authStore.isAuthenticated) {
-    next('/')
+    next(isPlatformAdmin ? { path: '/settings', query: { tab: 'platform' } } : '/')
   } else {
     next()
   }

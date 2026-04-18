@@ -8,13 +8,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.v1.api import api_router
-from core.config import settings
+from core.config import settings, validate_runtime_settings
 from database.db import init_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print(f"Starting {settings.PROJECT_NAME}...")
+    errors, warnings = validate_runtime_settings(settings)
+    for w in warnings:
+        print(f"[config-warning] {w}")
+    if errors:
+        for err in errors:
+            print(f"[config-error] {err}")
+        raise RuntimeError("Invalid runtime configuration. Fix environment variables before startup.")
     init_db()
     print("✓ Database ready")
     yield

@@ -1,5 +1,5 @@
 <template>
-  <div class="fixed inset-0 flex items-center justify-center p-6 bg-[#020617] overflow-y-auto custom-scrollbar" dir="rtl">
+  <div class="fixed inset-0 flex items-center justify-center p-6 bg-slate-100 dark:bg-[#020617] overflow-y-auto custom-scrollbar" :dir="dir">
     <!-- Animated Background Elements -->
     <div class="absolute inset-0 opacity-20 pointer-events-none">
       <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-600/10 rounded-full blur-[120px]"></div>
@@ -8,7 +8,9 @@
 
     <!-- Register Container -->
     <div class="w-full max-w-2xl relative z-10 animate-in fade-in zoom-in-95 duration-1000 py-12">
-      <BaseCard class="!p-12 !rounded-[4rem] shadow-[0_50px_100px_rgba(0,0,0,0.5)] border-white/5 relative overflow-hidden group">
+      <BaseCard
+        class="!p-12 !rounded-[4rem] shadow-[0_20px_60px_rgba(0,0,0,0.08)] border-slate-200/80 dark:shadow-[0_50px_100px_rgba(0,0,0,0.5)] dark:border-white/5 relative overflow-hidden group"
+      >
         
         <!-- Header Section -->
         <div class="mb-12 text-center space-y-6">
@@ -16,28 +18,28 @@
               <span class="text-white text-4xl font-black italic tracking-tighter">FP</span>
            </div>
            <div>
-              <h2 class="text-3xl font-black text-white tracking-tight">إنشاء حساب مؤسسة جديد</h2>
-              <p class="text-slate-500 font-bold text-xs uppercase tracking-[0.2em] mt-3">انضم إلى الجيل القادم من الإدارة المالية</p>
+              <h2 class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{{ tr('إنشاء حساب مؤسسة جديد', 'Create New Company Account') }}</h2>
+              <p class="text-slate-500 font-bold text-xs uppercase tracking-[0.2em] mt-3">{{ tr('انضم إلى الجيل القادم من الإدارة المالية', 'Join the next generation of financial operations') }}</p>
            </div>
         </div>
 
         <div class="space-y-8">
            <!-- Company Info Row -->
            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-             <BaseInput v-model="form.company_name" label="اسم الشركة / المؤسسة" placeholder="مثال: شركة النور للتجارة" />
-             <BaseInput v-model="form.tax_id" label="رقم التسجيل الضريبي" placeholder="123-456-789" />
+             <BaseInput v-model="form.company_name" :label="tr('اسم الشركة / المؤسسة', 'Company Name')" :placeholder="tr('مثال: شركة النور للتجارة', 'Example: Aurora Trading LLC')" />
+             <BaseInput v-model="form.tax_id" :label="tr('رقم التسجيل الضريبي', 'Tax Registration Number')" placeholder="123-456-789" />
            </div>
 
            <!-- Email & Admin User Row -->
            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-             <BaseInput v-model="form.email" type="email" label="البريد الإلكتروني الرسمي" placeholder="info@company.com" />
-             <BaseInput v-model="form.username" label="اسم المستخدم (مدير النظام)" placeholder="admin_user" />
+             <BaseInput v-model="form.email" type="email" :label="tr('البريد الإلكتروني الرسمي', 'Official Email')" placeholder="info@company.com" />
+             <BaseInput v-model="form.username" :label="tr('اسم المستخدم (مدير النظام)', 'Admin Username')" placeholder="admin_user" />
            </div>
 
            <!-- Password Row -->
            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-             <BaseInput v-model="form.password" type="password" label="كلمة المرور" placeholder="••••••••" />
-             <BaseInput v-model="form.password_confirm" type="password" label="تأكيد كلمة المرور" placeholder="••••••••" />
+             <BaseInput v-model="form.password" type="password" :label="tr('كلمة المرور', 'Password')" placeholder="••••••••" />
+             <BaseInput v-model="form.password_confirm" type="password" :label="tr('تأكيد كلمة المرور', 'Confirm Password')" placeholder="••••••••" />
            </div>
            
            <div class="pt-8">
@@ -50,14 +52,16 @@
                    <svg v-if="loading" class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
                    <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
                 </template>
-                إنشاء المؤسسة وتفعيل الحساب
+                {{ tr('إنشاء المؤسسة وتفعيل الحساب', 'Create Company & Activate Account') }}
               </BaseButton>
            </div>
         </div>
 
         <!-- Back to Login -->
         <div class="mt-12 text-center">
-           <button @click="router.push('/login')" class="text-[11px] font-black text-slate-500 hover:text-white transition-all uppercase tracking-widest">لديك حساب بالفعل؟ تسجيل الدخول</button>
+           <button @click="router.push('/login')" class="text-[11px] font-black text-slate-500 hover:text-slate-900 dark:hover:text-white transition-all uppercase tracking-widest">
+             {{ tr('لديك حساب بالفعل؟ تسجيل الدخول', 'Already have an account? Sign in') }}
+           </button>
         </div>
 
         <!-- Decorative Bar -->
@@ -70,13 +74,18 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useLocaleDir } from '@/composables/useLocaleDir'
+import { useLocaleText } from '@/composables/useLocaleText'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 
 import api from '@/core/api/client'
+import { setStoredCompanyCode } from '@/core/storedCompanyCode'
 
 const router = useRouter()
+const { dir } = useLocaleDir()
+const { tr } = useLocaleText()
 const loading = ref(false)
 
 const form = ref({
@@ -91,12 +100,12 @@ const form = ref({
 const handleRegister = async () => {
   // Basic Validation
   if (!form.value.company_name || !form.value.username || !form.value.password || !form.value.tax_id) {
-     alert('يرجى إكمال الحقول الأساسية المطلوبة')
+     alert(tr('يرجى إكمال الحقول الأساسية المطلوبة', 'Please complete all required fields'))
      return
   }
   
   if (form.value.password !== form.value.password_confirm) {
-     alert('كلمات المرور غير متوافقة')
+     alert(tr('كلمات المرور غير متوافقة', 'Passwords do not match'))
      return
   }
 
@@ -104,11 +113,26 @@ const handleRegister = async () => {
   try {
     const response = await api.post('/auth/register', form.value)
     if (response.status === 201 || response.status === 200) {
-      alert('تم إنشاء المؤسسة بنجاح! يمكنك الآن تسجيل الدخول باستخدام حساب مدير النظام.')
+      const code = response.data?.company_code
+      const u = (form.value.username || '').trim()
+      if (code && u) {
+        setStoredCompanyCode(u, code)
+      }
+      alert(
+        code
+          ? tr(
+              `تم إنشاء المؤسسة بنجاح. تم حفظ رمز المؤسسة (${code}) على هذا الجهاز مع اسم المستخدم — لن تحتاج لإدخال الرمز عند كل تسجيل دخول من نفس المتصفح.`,
+              `Company created successfully. Company code (${code}) was saved on this device for your username — you won't need to enter it on each login from this browser.`,
+            )
+          : tr(
+              'تم إنشاء المؤسسة بنجاح! يمكنك الآن تسجيل الدخول باستخدام حساب مدير النظام.',
+              'Company created successfully! You can now sign in with the admin account.',
+            ),
+      )
       router.push('/login')
     }
   } catch (err) {
-    const errorMsg = err.response?.data?.detail || 'فشل إنشاء الحساب، قد يكون اسم المستخدم أو رقم التسجيل مستخدم مسبقاً'
+    const errorMsg = err.response?.data?.detail || tr('فشل إنشاء الحساب، قد يكون اسم المستخدم أو رقم التسجيل مستخدم مسبقاً', 'Account creation failed. Username or registration number may already exist.')
     alert(errorMsg)
   } finally {
     loading.value = false

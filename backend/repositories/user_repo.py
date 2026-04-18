@@ -10,6 +10,13 @@ class UserRepository:
     def get_by_username(self, db: Session, username: str) -> Optional[User]:
         return db.query(User).filter(User.username == username).first()
 
+    def get_by_company_and_username(self, db: Session, company_id: int, username: str) -> Optional[User]:
+        return (
+            db.query(User)
+            .filter(User.company_id == company_id, User.username == username)
+            .first()
+        )
+
     def get_by_id(self, db: Session, user_id: int) -> Optional[User]:
         return db.query(User).filter(User.id == user_id).first()
 

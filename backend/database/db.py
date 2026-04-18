@@ -21,13 +21,36 @@ def init_db() -> None:
     تهيئ قواعد البيانات الأساسية (المنصة والسجل).
     ملاحظة: قواعد بيانات الشركات تُنشأ عند التسجيل.
     """
-    from platform_db import platform_engine, init_platform_db
-    from registry_db import registry_engine, init_registry_db
-    
-    # تهيئة المنصة (RBAC)
-    init_platform_db(platform_engine)
-    
-    # تهيئة السجل (Companies/Users)
-    init_registry_db(registry_engine)
-    
+    from core.config import settings
+    from database.engine_factory import create_db_engine
+    from platform_db import init_platform_db
+    from registry_db import init_registry_db
+
+    main_engine = None
+    du = (settings.DATABASE_URL or "").strip()
+    if not du:
+        du = (settings.REGISTRY_DATABASE_URL or "").strip()
+    if du.lower().startswith("sqlite"):
+        try:
+            main_engine = create_db_engine(du)
+        except Exception as exc:
+            print(f"[db] تحذير: لم يُحمّل finexpro.db للمزامنة الأولية — {exc}")
+    elif du.lower().startswith("postgresql"):
+        try:
+            main_engine = create_db_engine(du)
+        except Exception as exc:
+            print(f"[db] تحذير: اتصال PostgreSQL للمزامنة الأولية — {exc}")
+
+    # ترقية مخطط SQLite القديم (مثل chequepro.db) قبل مزامنة registry — وإلا يفشل SELECT
+    if main_engine is not None:
+        try:
+            from database.migrations import migrate_sqlite_schema
+
+            migrate_sqlite_schema(main_engine)
+        except Exception as exc:
+            print(f"[db] تحذير: migrate_sqlite_schema — {exc}")
+
+    init_platform_db(main_engine)
+    init_registry_db(main_engine)
+
     print("[db] ✓ Platform & Registry initialized.")

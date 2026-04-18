@@ -1,5 +1,5 @@
 <template>
-  <div class="fixed inset-0 z-[150] flex flex-col bg-[#020617] text-white animate-in fade-in duration-500 overflow-hidden" dir="rtl">
+  <div class="fixed inset-0 z-[150] flex flex-col bg-[#020617] text-white animate-in fade-in duration-500 overflow-hidden" :dir="dir">
     <!-- Studio Header -->
     <header class="h-24 border-b border-slate-800/50 flex items-center justify-between px-12 shrink-0 bg-slate-900/40 backdrop-blur-3xl relative">
       <div class="absolute inset-0 bg-gradient-to-r from-blue-500/10 via-transparent to-transparent pointer-events-none"></div>
@@ -136,7 +136,7 @@
                  backgroundSize: '100% 100%',
                  borderRadius: '2px'
                }"
-               dir="rtl"
+               :dir="dir"
             >
                <!-- Grid Helper for Design Mode -->
                <div v-if="mode === 'design'" class="absolute inset-0 opacity-[0.03] pointer-events-none" style="background-image: linear-gradient(#000 1px, transparent 1px), linear-gradient(90deg, #000 1px, transparent 1px); background-size: 10px 10px;"></div>
@@ -205,6 +205,9 @@ import { ref, computed, onMounted } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import api from '@/core/api/client'
+import { useLocaleDir } from '@/composables/useLocaleDir'
+
+const { dir } = useLocaleDir()
 
 const props = defineProps({
   bank: Object

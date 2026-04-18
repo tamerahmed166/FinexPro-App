@@ -1,11 +1,16 @@
-﻿import { createApp } from 'vue'
+import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { router } from './router'
+import { useAuthStore } from './store/auth'
 import './style.css'
 
 const app = createApp(App)
 
-app.use(createPinia())
+const pinia = createPinia()
+app.use(pinia)
 app.use(router)
+const auth = useAuthStore()
+auth.initTheme()
+auth.initLocale()
 app.mount('#app')

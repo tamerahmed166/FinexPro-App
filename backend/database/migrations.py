@@ -18,6 +18,7 @@ _ALLOWED_TABLES = frozenset(
         "invoices",
         "payments",
         "audit_logs",
+        "bank_cash_flows",
     }
 )
 
@@ -121,7 +122,12 @@ def _migrate_users(conn) -> None:
     if "full_name" in _sqlite_table_columns(conn, "users"):
         conn.execute(text("UPDATE users SET full_name = username WHERE full_name IS NULL OR full_name = ''"))
     if "company_id" in _sqlite_table_columns(conn, "users"):
-        conn.execute(text("UPDATE users SET company_id = 1 WHERE company_id IS NULL"))
+        conn.execute(
+            text(
+                "UPDATE users SET company_id = 1 WHERE company_id IS NULL "
+                "AND (is_platform_admin IS NULL OR is_platform_admin = 0)"
+            )
+        )
 
 
 def _migrate_companies(conn) -> None:
@@ -132,6 +138,7 @@ def _migrate_companies(conn) -> None:
             ("name", "VARCHAR(200)"),
             ("tax_number", "VARCHAR(50)"),
             ("currency", "VARCHAR(3)"),
+            ("db_file_path", "VARCHAR(500)"),
             ("created_at", "DATETIME"),
             ("is_active", "INTEGER"),
         ],
@@ -250,6 +257,27 @@ def _migrate_payments(conn) -> None:
     )
 
 
+def _migrate_bank_cash_flows(conn) -> None:
+    if _table_exists(conn, "bank_cash_flows"):
+        return
+    conn.execute(
+        text(
+            """
+            CREATE TABLE IF NOT EXISTS bank_cash_flows (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                bank_id INTEGER NOT NULL,
+                company_id INTEGER NOT NULL,
+                flow_date DATETIME NOT NULL,
+                amount REAL NOT NULL,
+                description TEXT,
+                created_at DATETIME,
+                FOREIGN KEY (bank_id) REFERENCES banks (id)
+            )
+            """
+        )
+    )
+
+
 def _migrate_audit_logs(conn) -> None:
     _add_missing_columns(
         conn,
@@ -262,14 +290,25 @@ def _migrate_audit_logs(conn) -> None:
             ("user_role", "VARCHAR(50)"),
             ("ip", "VARCHAR(50)"),
             ("timestamp", "DATETIME"),
+            ("company_id", "INTEGER"),
+            ("entity", "VARCHAR(100)"),
+            ("entity_id", "INTEGER"),
+            ("old_data", "TEXT"),
+            ("new_data", "TEXT"),
+            ("ip_address", "VARCHAR(64)"),
+            ("created_at", "DATETIME"),
         ],
-        {},
+        {
+            "entity": "'legacy'",
+        },
     )
 
 
 def migrate_sqlite_schema(engine: Engine) -> None:
     if not str(engine.url).startswith("sqlite"):
         return
+
+    from database.sqlite_tenant_auth_migration import apply_sqlite_tenant_auth_migrations
 
     with engine.begin() as conn:
         _migrate_users(conn)
@@ -280,4 +319,6 @@ def migrate_sqlite_schema(engine: Engine) -> None:
         _migrate_cheques(conn)
         _migrate_invoices(conn)
         _migrate_payments(conn)
+        _migrate_bank_cash_flows(conn)
         _migrate_audit_logs(conn)
+        apply_sqlite_tenant_auth_migrations(conn)

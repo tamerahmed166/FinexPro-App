@@ -1,5 +1,26 @@
-﻿import { defineStore } from 'pinia'
+import { defineStore } from 'pinia'
 import api from '@/core/api/client'
+import {
+  getStoredCompanyCode,
+  rememberCompanyCodeAfterLogin,
+} from '@/core/storedCompanyCode'
+
+function applyThemeFromMode(mode) {
+  const root = document.documentElement
+  if (mode === 'dark') {
+    root.classList.add('dark')
+    return
+  }
+  if (mode === 'light') {
+    root.classList.remove('dark')
+    return
+  }
+  // «حسب النظام»: المظهر الداكن كافتراضي للتطبيق (يتوافق مع طلب المنتج)
+  if (mode === 'system') {
+    root.classList.add('dark')
+    return
+  }
+}
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -11,9 +32,19 @@ export const useAuthStore = defineStore('auth', {
   }),
 
   actions: {
-    async login(username, password) {
+    /**
+     * @param companyCodeManual اختياري — إن وُجد يُستخدم بدلاً من الرمز المحفوظ على الجهاز لنفس اسم المستخدم
+     */
+    async login(username, password, companyCodeManual = null) {
       try {
-        const response = await api.post('/auth/login', null, { params: { username, password } })
+        const userTrim = String(username ?? '').trim()
+        const manual = companyCodeManual != null ? String(companyCodeManual).trim() : ''
+        const fromDevice = manual || getStoredCompanyCode(userTrim)
+        const params = { username: userTrim, password }
+        if (fromDevice !== '') {
+          params.company_code = fromDevice.toUpperCase()
+        }
+        const response = await api.post('/auth/login', null, { params })
         const { access_token, user } = response.data
 
         this.token = access_token
@@ -22,19 +53,40 @@ export const useAuthStore = defineStore('auth', {
 
         localStorage.setItem('token', access_token)
         localStorage.setItem('user', JSON.stringify(user))
+        rememberCompanyCodeAfterLogin(userTrim, user)
 
         return { success: true }
       } catch (error) {
-        return { success: false, message: error.response?.data?.detail || 'فشل تسجيل الدخول' }
+        const detail = error.response?.data?.detail
+        let message = 'فشل تسجيل الدخول'
+        if (detail != null && detail !== '') {
+          message = Array.isArray(detail)
+            ? detail.map((x) => (typeof x === 'string' ? x : x?.msg || JSON.stringify(x))).join(' ')
+            : String(detail)
+        } else if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
+          message =
+            'تعذّر الاتصال بالخادم. شغّل الواجهة الخلفية (مثلاً: uvicorn في مجلد backend على المنفذ 8000) أو راجع عنوان API في ملف .env (يفضّل VITE_API_BASE_URL=/api/v1 مع npm run dev ليمرّ الطلب عبر البروكسي).'
+        } else if (error.message) {
+          message = `${message}: ${error.message}`
+        }
+        return { success: false, message }
       }
     },
 
-    logout() {
-      this.token = null
-      this.user = {}
-      this.isAuthenticated = false
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
+    async logout() {
+      try {
+        if (this.token) {
+          await api.post('/auth/logout')
+        }
+      } catch (_) {
+        /* تجاهل أخطاء الشبكة عند الخروج */
+      } finally {
+        this.token = null
+        this.user = {}
+        this.isAuthenticated = false
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+      }
     },
 
     checkAuth() {
@@ -46,20 +98,39 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    /** يُستدعى عند التحميل بعد تفعيل Pinia */
+    initTheme() {
+      const mode = localStorage.getItem('themeMode') || 'dark'
+      this.themeMode = ['light', 'dark', 'system'].includes(mode) ? mode : 'dark'
+      applyThemeFromMode(this.themeMode)
+    },
+
+    /** تطبيق اللغة المحفوظة على <html> قبل أول عرض */
+    initLocale() {
+      const raw = localStorage.getItem('locale') || 'ar'
+      const locale = raw === 'en' ? 'en' : 'ar'
+      localStorage.setItem('locale', locale)
+      this.applyLocaleDocument(locale)
+    },
+
+    applyLocaleDocument(locale) {
+      const loc = locale === 'en' ? 'en' : 'ar'
+      this.locale = loc
+      document.documentElement.setAttribute('dir', loc === 'ar' ? 'rtl' : 'ltr')
+      document.documentElement.setAttribute('lang', loc)
+    },
+
     setTheme(mode) {
+      if (!['light', 'dark', 'system'].includes(mode)) return
       this.themeMode = mode
       localStorage.setItem('themeMode', mode)
-      if (mode === 'dark') {
-        document.documentElement.classList.add('dark')
-      } else {
-        document.documentElement.classList.remove('dark')
-      }
+      applyThemeFromMode(mode)
     },
 
     setLocale(locale) {
-      this.locale = locale
-      localStorage.setItem('locale', locale)
-      document.documentElement.setAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr')
+      const loc = locale === 'en' ? 'en' : 'ar'
+      localStorage.setItem('locale', loc)
+      this.applyLocaleDocument(loc)
     },
   },
 })

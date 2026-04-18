@@ -1,3 +1,33 @@
-﻿@tailwind base;
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    @apply antialiased;
+  }
+  html:not(.dark) body {
+    @apply bg-slate-100 text-slate-900;
+  }
+  html.dark body {
+    @apply bg-[#020617] text-slate-200;
+  }
+}
+
+/* أسطح وعناوين موحّدة للوضع الفاتح دون تغيير الهيكل */
+@layer components {
+  .surface-panel {
+    @apply bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-sm;
+    @apply dark:bg-slate-900/40 dark:border-white/5 dark:shadow-none;
+  }
+  .surface-panel-strong {
+    @apply bg-white border border-slate-200 shadow-md;
+    @apply dark:bg-slate-900/50 dark:border-slate-800/80 dark:shadow-none;
+  }
+  .text-page-title {
+    @apply text-slate-900 dark:text-white;
+  }
+  .text-page-sub {
+    @apply text-slate-600 dark:text-slate-500;
+  }
+}
