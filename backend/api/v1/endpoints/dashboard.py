@@ -69,11 +69,16 @@ async def get_stats(db: Session = Depends(get_db), current_user: User = Depends(
     )
     supplier_count = _company_suppliers(db, cid).count() or 0
 
+    cq = _company_cheques(db, cid)
+    pending_statuses = ("Issued", "Printed", "Draft")
+    pending_approval_count = int(cq.filter(Cheque.status.in_(pending_statuses)).count() or 0)
+
     return {
         "total_amount": float(total),
         "pending_amount": float(pending_amt),
         "cleared_amount": float(cleared),
         "supplier_count": supplier_count,
+        "pending_approval_count": pending_approval_count,
     }
 
 

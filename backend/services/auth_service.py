@@ -81,7 +81,7 @@ class AuthService:
         username: str,
         password: str,
         full_name: str,
-        email: Optional[str],
+        email: str,
     ) -> Union[Tuple[bool, str], Tuple[bool, dict]]:
         if db.query(Company).filter(Company.tax_number == tax_number).first():
             return False, "tax_exists"

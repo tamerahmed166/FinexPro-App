@@ -3,29 +3,41 @@ FinexPro — نقطة الدخول الوحيدة للخادم.
 """
 
 from contextlib import asynccontextmanager
+import logging
+import time
+import uuid
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.v1.api import api_router
 from core.config import settings, validate_runtime_settings
 from database.db import init_db
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("finexpro.app")
+
+CORS_ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+CORS_ALLOWED_HEADERS = ["Authorization", "Content-Type", "X-Requested-With", "X-Request-ID"]
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print(f"Starting {settings.PROJECT_NAME}...")
+    logger.info("Starting %s...", settings.PROJECT_NAME)
     errors, warnings = validate_runtime_settings(settings)
     for w in warnings:
-        print(f"[config-warning] {w}")
+        logger.warning("[config-warning] %s", w)
     if errors:
         for err in errors:
-            print(f"[config-error] {err}")
+            logger.error("[config-error] %s", err)
         raise RuntimeError("Invalid runtime configuration. Fix environment variables before startup.")
     init_db()
-    print("✓ Database ready")
+    logger.info("Database ready")
     yield
-    print("Shutting down...")
+    logger.info("Shutting down...")
 
 
 app = FastAPI(title=settings.PROJECT_NAME, version="1.0.0", lifespan=lifespan)
@@ -34,9 +46,28 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=CORS_ALLOWED_METHODS,
+    allow_headers=CORS_ALLOWED_HEADERS,
 )
+
+
+@app.middleware("http")
+async def request_logging_middleware(request: Request, call_next):
+    started_at = time.perf_counter()
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    duration_ms = (time.perf_counter() - started_at) * 1000
+    logger.info(
+        'request_id=%s method=%s path="%s" status=%s duration_ms=%.2f',
+        request_id,
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
+
 
 app.include_router(api_router, prefix="/api/v1")
 

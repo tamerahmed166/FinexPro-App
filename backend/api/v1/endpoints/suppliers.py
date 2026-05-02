@@ -384,20 +384,23 @@ async def get_supplier_ledger(
         or 0
     )
     txn_count = len(raw)
+    # الرصيد الختامي الحقيقي = الرصيد الافتتاحي + (المدين - الدائن) من كل حركات المورد.
+    # لا نعتمد هنا على supplier.balance لأنه قد يكون غير متزامن مع بعض أنواع الحركات.
+    computed_closing = opening + sum((float(x.get("debit") or 0) - float(x.get("credit") or 0)) for x in raw)
 
     return {
         "supplier_id": supplier_id,
         "supplier_name": supplier.name,
         "tax_number": supplier.tax_number,
         "opening_balance": opening,
-        "closing_balance": float(supplier.balance or 0),
+        "closing_balance": float(computed_closing),
         "summary": {
             "total_invoices": float(inv_sum),
             "total_paid_payments": float(pay_sum),
             "total_paid_cheques": float(chq_sum),
             "total_paid": float(pay_sum) + float(chq_sum),
             "transaction_count": txn_count,
-            "remaining_balance": float(supplier.balance or 0),
+            "remaining_balance": float(computed_closing),
         },
         "rows": rows_out,
         "period_opening_balance": balance_before,
